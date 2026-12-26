@@ -1,0 +1,3 @@
+ALTER TABLE app.profile
+    ADD COLUMN IF NOT EXISTS tech_stack TEXT[] NOT NULL DEFAULT '{}',
+    ADD COLUMN IF NOT EXISTS architecture_summary TEXT NOT NULL DEFAULT '';
