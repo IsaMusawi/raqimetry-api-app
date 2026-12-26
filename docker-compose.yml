@@ -1,0 +1,17 @@
+services:
+  raqimetry-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: raqimetry-app
+    restart: unless-stopped
+    env_file:
+      - ../../env/api-app.env
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - raqimetry-net
+
+networks:
+  raqimetry-net:
+    external: true
