@@ -58,6 +58,7 @@ func RegisterRoutes(
 		admin.DELETE("/media/:id", mediaCtrl.DeleteMedia)
 
 		admin.PUT("/profile", appCtrl.UpdateProfile)
+		admin.PUT("/password", authCtrl.ChangePassword)
 	}
 }
 

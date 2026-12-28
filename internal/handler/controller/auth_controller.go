@@ -87,3 +87,28 @@ func (h *AuthController) Me(c *gin.Context) {
 	user, _ := c.Get(constant.CTX_USER_KEY)
 	c.JSON(http.StatusOK, gin.H{"data": user, "code": http.StatusOK})
 }
+
+func (h *AuthController) ChangePassword(c *gin.Context) {
+	var req dto.ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error(), "code": http.StatusBadRequest})
+		return
+	}
+
+	u := c.MustGet(constant.CTX_USER_KEY).(*dto.AuthUser)
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), h.cfg.GRPCTimeout)
+	defer cancel()
+
+	resp, err := h.clients.Auth.ChangePassword(ctx, &authv1.ChangePasswordRequest{
+		UserId:      u.ID,
+		OldPassword: req.OldPassword,
+		NewPassword: req.NewPassword,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "gagal mengubah password: periksa password lama dan minimal 8 karakter", "code": http.StatusBadRequest})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": resp, "message": resp.Message, "code": http.StatusOK})
+}
