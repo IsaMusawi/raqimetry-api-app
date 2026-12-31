@@ -1,10 +1,14 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"raqimetry-app/internal/config"
 	"raqimetry-app/internal/grpcclient"
@@ -14,6 +18,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+var allowedImageMimes = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/gif":  true,
+	"image/webp": true,
+}
 
 type MediaController struct {
 	clients *grpcclient.Clients
@@ -33,6 +44,10 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "field file wajib diunggah", "code": http.StatusBadRequest})
 		return
 	}
+	if fileHeader.Size <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "file kosong", "code": http.StatusBadRequest})
+		return
+	}
 	if fileHeader.Size > constant.MAX_UPLOAD_SIZE {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "ukuran file maksimal 20MB", "code": http.StatusBadRequest})
 		return
@@ -45,12 +60,56 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 	}
 	defer f.Close()
 
-	u := c.MustGet(constant.CTX_USER_KEY).(*dto.AuthUser)
-	fileType := c.PostForm("file_type")
-	mimeType := fileHeader.Header.Get("Content-Type")
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
+	// Baca maks 512 byte pertama untuk mendeteksi MIME type aktual
+	head := make([]byte, 512)
+	headN, headErr := io.ReadFull(f, head)
+	if headErr != nil && !errors.Is(headErr, io.EOF) && !errors.Is(headErr, io.ErrUnexpectedEOF) {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": headErr.Error(), "code": http.StatusInternalServerError})
+		return
 	}
+	head = head[:headN]
+	if len(head) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "file kosong", "code": http.StatusBadRequest})
+		return
+	}
+
+	detectedMime := http.DetectContentType(head)
+	if semi := strings.Index(detectedMime, ";"); semi != -1 {
+		detectedMime = strings.TrimSpace(detectedMime[:semi])
+	}
+	if detectedMime != "application/pdf" && bytes.HasPrefix(bytes.TrimSpace(head), []byte("%PDF-")) {
+		detectedMime = "application/pdf"
+	}
+
+	fileType := strings.TrimSpace(c.PostForm("file_type"))
+	if fileType == "" {
+		if allowedImageMimes[detectedMime] {
+			fileType = constant.FILE_TYPE_IMAGE
+		} else if detectedMime == "application/pdf" {
+			fileType = constant.FILE_TYPE_DOCUMENT_PDF
+		} else {
+			c.JSON(http.StatusBadRequest, gin.H{"message": "tipe file tidak didukung (hanya JPG, PNG, GIF, WebP, atau PDF)", "code": http.StatusBadRequest})
+			return
+		}
+	}
+
+	switch fileType {
+	case constant.FILE_TYPE_IMAGE:
+		if !allowedImageMimes[detectedMime] {
+			c.JSON(http.StatusBadRequest, gin.H{"message": "format gambar tidak didukung (gunakan JPG, PNG, GIF, atau WebP)", "code": http.StatusBadRequest})
+			return
+		}
+	case constant.FILE_TYPE_DOCUMENT_PDF:
+		if detectedMime != "application/pdf" {
+			c.JSON(http.StatusBadRequest, gin.H{"message": "file dokumen harus berformat PDF valid", "code": http.StatusBadRequest})
+			return
+		}
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"message": "file_type harus 'image' atau 'document_pdf'", "code": http.StatusBadRequest})
+		return
+	}
+
+	u := c.MustGet(constant.CTX_USER_KEY).(*dto.AuthUser)
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), h.cfg.GRPCTimeout)
 	defer cancel()
@@ -64,8 +123,8 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 	if err := stream.Send(&imagev1.UploadFileRequest{
 		Data: &imagev1.UploadFileRequest_Meta{
 			Meta: &imagev1.FileUploadMeta{
-				OriginalName: fileHeader.Filename,
-				MimeType:     mimeType,
+				OriginalName: filepath.Base(fileHeader.Filename),
+				MimeType:     detectedMime,
 				FileType:     fileType,
 				IsPublic:     true,
 				UploadedBy:   u.ID,
@@ -76,23 +135,33 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 		return
 	}
 
-	buf := make([]byte, constant.GRPC_CHUNK_SIZE)
-	for {
-		n, readErr := f.Read(buf)
-		if n > 0 {
-			if err := stream.Send(&imagev1.UploadFileRequest{
-				Data: &imagev1.UploadFileRequest_Chunk{Chunk: buf[:n]},
-			}); err != nil {
-				c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+	// Kirim 512 byte pertama yang sudah dibaca untuk sniffing
+	if err := stream.Send(&imagev1.UploadFileRequest{
+		Data: &imagev1.UploadFileRequest_Chunk{Chunk: head},
+	}); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+		return
+	}
+
+	if !errors.Is(headErr, io.EOF) && !errors.Is(headErr, io.ErrUnexpectedEOF) {
+		buf := make([]byte, constant.GRPC_CHUNK_SIZE)
+		for {
+			n, readErr := f.Read(buf)
+			if n > 0 {
+				if err := stream.Send(&imagev1.UploadFileRequest{
+					Data: &imagev1.UploadFileRequest_Chunk{Chunk: buf[:n]},
+				}); err != nil {
+					c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+					return
+				}
+			}
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			if readErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": readErr.Error(), "code": http.StatusInternalServerError})
 				return
 			}
-		}
-		if errors.Is(readErr, io.EOF) {
-			break
-		}
-		if readErr != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": readErr.Error(), "code": http.StatusInternalServerError})
-			return
 		}
 	}
 
@@ -102,7 +171,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"data": resp.File, "code": http.StatusCreated})
+	c.JSON(http.StatusCreated, gin.H{"data": resp.File, "message": "file berhasil diunggah", "code": http.StatusCreated})
 }
 
 func (h *MediaController) StreamMedia(c *gin.Context) {
@@ -131,8 +200,15 @@ func (h *MediaController) StreamMedia(c *gin.Context) {
 
 		switch payload := resp.Data.(type) {
 		case *imagev1.DownloadFileResponse_Meta:
+			disp := mime.FormatMediaType("inline", map[string]string{
+				"filename": filepath.Base(payload.Meta.OriginalName),
+			})
+			if disp == "" {
+				disp = "inline"
+			}
 			c.Header("Content-Type", payload.Meta.MimeType)
-			c.Header("Content-Disposition", `inline; filename="`+payload.Meta.OriginalName+`"`)
+			c.Header("Content-Disposition", disp)
+			c.Header("X-Content-Type-Options", "nosniff")
 			c.Status(http.StatusOK)
 			first = false
 		case *imagev1.DownloadFileResponse_Chunk:

@@ -7,6 +7,7 @@ type Category struct {
 	Name        string    `json:"name"`
 	Slug        string    `json:"slug"`
 	Description string    `json:"description"`
+	PostCount   int       `json:"post_count"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
@@ -14,6 +15,7 @@ type Tag struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	Slug      string    `json:"slug"`
+	PostCount int       `json:"post_count"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -25,12 +27,14 @@ type Post struct {
 	Content      string     `json:"content"`
 	CoverMediaID *string    `json:"cover_media_id,omitempty"`
 	CategoryID   *string    `json:"category_id,omitempty"`
+	Category     *Category  `json:"category,omitempty"`
 	AuthorID     *string    `json:"author_id,omitempty"`
 	Status       string     `json:"status"`
 	PublishedAt  *time.Time `json:"published_at,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
-	Tags         []Tag      `json:"tags,omitempty"`
+	Tags         []Tag      `json:"tags"`
+	TagIDs       []string   `json:"tag_ids,omitempty"`
 }
 
 type PortfolioSection struct {

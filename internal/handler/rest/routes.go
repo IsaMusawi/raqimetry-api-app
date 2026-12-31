@@ -44,7 +44,18 @@ func RegisterRoutes(
 	// Admin Protected Endpoints
 	admin := v1.Group("/admin", authGuard)
 	{
+		admin.GET("/categories", appCtrl.ListAllCategories)
+		admin.POST("/categories", appCtrl.CreateCategory)
+		admin.PUT("/categories/:id", appCtrl.UpdateCategory)
+		admin.DELETE("/categories/:id", appCtrl.DeleteCategory)
+
+		admin.GET("/tags", appCtrl.ListAllTags)
+		admin.POST("/tags", appCtrl.CreateTag)
+		admin.PUT("/tags/:id", appCtrl.UpdateTag)
+		admin.DELETE("/tags/:id", appCtrl.DeleteTag)
+
 		admin.GET("/posts", appCtrl.ListAllPosts)
+		admin.GET("/posts/:id", appCtrl.GetPostByID)
 		admin.POST("/posts", appCtrl.CreatePost)
 		admin.PUT("/posts/:id", appCtrl.UpdatePost)
 		admin.DELETE("/posts/:id", appCtrl.DeletePost)
