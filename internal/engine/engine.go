@@ -97,10 +97,17 @@ func CORSMiddleware(envSnap config.EnvSnapshot) gin.HandlerFunc {
 		if envSnap.IsProd {
 			c.Header("Access-Control-Allow-Origin", envSnap.AccessControlAllowOrigin)
 		} else {
-			c.Header("Access-Control-Allow-Origin", "*")
+			if origin := c.GetHeader("Origin"); origin != "" {
+				c.Header("Access-Control-Allow-Origin", origin)
+			} else {
+				c.Header("Access-Control-Allow-Origin", envSnap.AccessControlAllowOrigin)
+			}
 		}
+		c.Header("Vary", "Origin")
+		c.Header("Access-Control-Allow-Credentials", "true")
 		c.Header("Access-Control-Allow-Methods", "POST,HEAD,PATCH,OPTIONS,GET,PUT,DELETE")
 		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization")
+		c.Header("Access-Control-Expose-Headers", "X-Payload-Encrypted")
 		c.Next()
 	}
 }

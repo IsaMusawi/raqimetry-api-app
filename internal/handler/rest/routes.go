@@ -7,6 +7,7 @@ import (
 	"raqimetry-app/internal/handler/controller"
 	"raqimetry-app/internal/middleware"
 	"raqimetry-app/model/constant"
+	"time"
 
 	"go.uber.org/fx"
 )
@@ -15,18 +16,22 @@ func RegisterRoutes(
 	r *engine.RequestHandler,
 	authCtrl *controller.AuthController,
 	appCtrl *controller.AppController,
+	blogCtrl *controller.BlogController,
+	portofolioCtrl *controller.PortofolioController,
 	mediaCtrl *controller.MediaController,
 	clients *grpcclient.Clients,
 	cfg *config.Config,
 ) {
 	v1 := r.Group("/" + constant.APP_NAME + "/v1")
 	authGuard := middleware.AuthRequired(clients, cfg)
+	authRateLimit := middleware.RateLimitByIP(cfg.AuthRateLimitRPM, time.Minute)
+	payloadCrypto := middleware.PayloadCrypto(cfg)
 
 	// Auth Proxy (Web -> api/app -> gRPC api/auth)
 	auth := v1.Group("/auth")
 	{
-		auth.POST("/login", authCtrl.Login)
-		auth.POST("/refresh", authCtrl.Refresh)
+		auth.POST("/login", authRateLimit, authCtrl.Login)
+		auth.POST("/refresh", authRateLimit, authCtrl.Refresh)
 		auth.POST("/logout", authCtrl.Logout)
 		auth.GET("/me", authGuard, authCtrl.Me)
 	}
@@ -35,14 +40,14 @@ func RegisterRoutes(
 	v1.GET("/profile", appCtrl.GetProfile)
 	v1.GET("/categories", appCtrl.ListCategories)
 	v1.GET("/tags", appCtrl.ListTags)
-	v1.GET("/posts", appCtrl.ListPublicPosts)
-	v1.GET("/posts/:slug", appCtrl.GetPostBySlug)
-	v1.GET("/portfolios", appCtrl.ListPublicPortfolios)
-	v1.GET("/portfolios/:id", appCtrl.GetPortfolioByID)
+	v1.GET("/posts", blogCtrl.ListPublicPosts)
+	v1.GET("/posts/:slug", blogCtrl.GetPostBySlug)
+	v1.GET("/portfolios", portofolioCtrl.ListPublicPortfolios)
+	v1.GET("/portfolios/:id", portofolioCtrl.GetPortfolioByID)
 	v1.GET("/media/:id", mediaCtrl.StreamMedia)
 
 	// Admin Protected Endpoints
-	admin := v1.Group("/admin", authGuard)
+	admin := v1.Group("/admin", authGuard, payloadCrypto)
 	{
 		admin.GET("/categories", appCtrl.ListAllCategories)
 		admin.POST("/categories", appCtrl.CreateCategory)
@@ -54,16 +59,16 @@ func RegisterRoutes(
 		admin.PUT("/tags/:id", appCtrl.UpdateTag)
 		admin.DELETE("/tags/:id", appCtrl.DeleteTag)
 
-		admin.GET("/posts", appCtrl.ListAllPosts)
-		admin.GET("/posts/:id", appCtrl.GetPostByID)
-		admin.POST("/posts", appCtrl.CreatePost)
-		admin.PUT("/posts/:id", appCtrl.UpdatePost)
-		admin.DELETE("/posts/:id", appCtrl.DeletePost)
+		admin.GET("/posts", blogCtrl.ListAllPosts)
+		admin.GET("/posts/:id", blogCtrl.GetPostByID)
+		admin.POST("/posts", blogCtrl.CreatePost)
+		admin.PUT("/posts/:id", blogCtrl.UpdatePost)
+		admin.DELETE("/posts/:id", blogCtrl.DeletePost)
 
-		admin.GET("/portfolios", appCtrl.ListAllPortfolios)
-		admin.POST("/portfolios", appCtrl.CreatePortfolio)
-		admin.PUT("/portfolios/:id", appCtrl.UpdatePortfolio)
-		admin.DELETE("/portfolios/:id", appCtrl.DeletePortfolio)
+		admin.GET("/portfolios", portofolioCtrl.ListAllPortfolios)
+		admin.POST("/portfolios", portofolioCtrl.CreatePortfolio)
+		admin.PUT("/portfolios/:id", portofolioCtrl.UpdatePortfolio)
+		admin.DELETE("/portfolios/:id", portofolioCtrl.DeletePortfolio)
 
 		admin.POST("/media/upload", mediaCtrl.UploadMedia)
 		admin.DELETE("/media/:id", mediaCtrl.DeleteMedia)
@@ -75,10 +80,5 @@ func RegisterRoutes(
 
 var Module = fx.Module(
 	"rest_handler",
-	fx.Provide(
-		controller.NewAuthController,
-		controller.NewAppController,
-		controller.NewMediaController,
-	),
 	fx.Invoke(RegisterRoutes),
 )

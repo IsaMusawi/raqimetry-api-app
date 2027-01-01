@@ -9,6 +9,7 @@ import (
 	"raqimetry-app/internal/database"
 	"raqimetry-app/internal/engine"
 	"raqimetry-app/internal/grpcclient"
+	"raqimetry-app/internal/handler/controller"
 	"raqimetry-app/internal/handler/rest"
 	"raqimetry-app/internal/logger"
 	"raqimetry-app/internal/repository"
@@ -58,6 +59,7 @@ func main() {
 		repository.Module,
 		service.Module,
 		rest.Module,
+		controller.Module,
 		fx.Invoke(runHTTPServer),
 	)
 	app.Run()

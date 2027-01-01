@@ -31,7 +31,7 @@ type MediaController struct {
 	cfg     *config.Config
 }
 
-func NewMediaController(clients *grpcclient.Clients, cfg *config.Config) *MediaController {
+func FnMediaController(clients *grpcclient.Clients, cfg *config.Config) *MediaController {
 	return &MediaController{
 		clients: clients,
 		cfg:     cfg,
@@ -41,21 +41,21 @@ func NewMediaController(clients *grpcclient.Clients, cfg *config.Config) *MediaC
 func (h *MediaController) UploadMedia(c *gin.Context) {
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "field file wajib diunggah", "code": http.StatusBadRequest})
+		c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "field file wajib diunggah", Code: http.StatusBadRequest})
 		return
 	}
 	if fileHeader.Size <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "file kosong", "code": http.StatusBadRequest})
+		c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "file kosong", Code: http.StatusBadRequest})
 		return
 	}
 	if fileHeader.Size > constant.MAX_UPLOAD_SIZE {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "ukuran file maksimal 20MB", "code": http.StatusBadRequest})
+		c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "ukuran file maksimal 20MB", Code: http.StatusBadRequest})
 		return
 	}
 
 	f, err := fileHeader.Open()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error(), "code": http.StatusInternalServerError})
+		c.JSON(http.StatusInternalServerError, dto.ApiResponse{Success: false, Message: err.Error(), Code: http.StatusInternalServerError})
 		return
 	}
 	defer f.Close()
@@ -64,12 +64,12 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 	head := make([]byte, 512)
 	headN, headErr := io.ReadFull(f, head)
 	if headErr != nil && !errors.Is(headErr, io.EOF) && !errors.Is(headErr, io.ErrUnexpectedEOF) {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": headErr.Error(), "code": http.StatusInternalServerError})
+		c.JSON(http.StatusInternalServerError, dto.ApiResponse{Success: false, Message: headErr.Error(), Code: http.StatusInternalServerError})
 		return
 	}
 	head = head[:headN]
 	if len(head) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "file kosong", "code": http.StatusBadRequest})
+		c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "file kosong", Code: http.StatusBadRequest})
 		return
 	}
 
@@ -88,7 +88,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 		} else if detectedMime == "application/pdf" {
 			fileType = constant.FILE_TYPE_DOCUMENT_PDF
 		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"message": "tipe file tidak didukung (hanya JPG, PNG, GIF, WebP, atau PDF)", "code": http.StatusBadRequest})
+			c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "tipe file tidak didukung (hanya JPG, PNG, GIF, WebP, atau PDF)", Code: http.StatusBadRequest})
 			return
 		}
 	}
@@ -96,16 +96,16 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 	switch fileType {
 	case constant.FILE_TYPE_IMAGE:
 		if !allowedImageMimes[detectedMime] {
-			c.JSON(http.StatusBadRequest, gin.H{"message": "format gambar tidak didukung (gunakan JPG, PNG, GIF, atau WebP)", "code": http.StatusBadRequest})
+			c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "format gambar tidak didukung (gunakan JPG, PNG, GIF, atau WebP)", Code: http.StatusBadRequest})
 			return
 		}
 	case constant.FILE_TYPE_DOCUMENT_PDF:
 		if detectedMime != "application/pdf" {
-			c.JSON(http.StatusBadRequest, gin.H{"message": "file dokumen harus berformat PDF valid", "code": http.StatusBadRequest})
+			c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "file dokumen harus berformat PDF valid", Code: http.StatusBadRequest})
 			return
 		}
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"message": "file_type harus 'image' atau 'document_pdf'", "code": http.StatusBadRequest})
+		c.JSON(http.StatusBadRequest, dto.ApiResponse{Success: false, Message: "file_type harus 'image' atau 'document_pdf'", Code: http.StatusBadRequest})
 		return
 	}
 
@@ -116,7 +116,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 
 	stream, err := h.clients.Image.UploadFile(ctx)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"message": "gagal membuka stream ke api/image", "code": http.StatusBadGateway})
+		c.JSON(http.StatusBadGateway, dto.ApiResponse{Success: false, Message: "gagal membuka stream ke api/image", Code: http.StatusBadGateway})
 		return
 	}
 
@@ -131,7 +131,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 			},
 		},
 	}); err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+		c.JSON(http.StatusBadGateway, dto.ApiResponse{Success: false, Message: err.Error(), Code: http.StatusBadGateway})
 		return
 	}
 
@@ -139,7 +139,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 	if err := stream.Send(&imagev1.UploadFileRequest{
 		Data: &imagev1.UploadFileRequest_Chunk{Chunk: head},
 	}); err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+		c.JSON(http.StatusBadGateway, dto.ApiResponse{Success: false, Message: err.Error(), Code: http.StatusBadGateway})
 		return
 	}
 
@@ -151,7 +151,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 				if err := stream.Send(&imagev1.UploadFileRequest{
 					Data: &imagev1.UploadFileRequest_Chunk{Chunk: buf[:n]},
 				}); err != nil {
-					c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+					c.JSON(http.StatusBadGateway, dto.ApiResponse{Message: err.Error(), Code: http.StatusBadGateway})
 					return
 				}
 			}
@@ -159,7 +159,7 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 				break
 			}
 			if readErr != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"message": readErr.Error(), "code": http.StatusInternalServerError})
+				c.JSON(http.StatusInternalServerError, dto.ApiResponse{Success: false, Message: readErr.Error(), Code: http.StatusInternalServerError})
 				return
 			}
 		}
@@ -167,11 +167,11 @@ func (h *MediaController) UploadMedia(c *gin.Context) {
 
 	resp, err := stream.CloseAndRecv()
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+		c.JSON(http.StatusBadGateway, dto.ApiResponse{Success: false, Message: err.Error(), Code: http.StatusBadGateway})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"data": resp.File, "message": "file berhasil diunggah", "code": http.StatusCreated})
+	c.JSON(http.StatusCreated, dto.ApiResponse{Success: true, Data: resp.File, Message: "file berhasil diunggah", Code: http.StatusCreated})
 }
 
 func (h *MediaController) StreamMedia(c *gin.Context) {
@@ -181,7 +181,7 @@ func (h *MediaController) StreamMedia(c *gin.Context) {
 
 	stream, err := h.clients.Image.DownloadFile(ctx, &imagev1.DownloadFileRequest{Id: id})
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"message": "media tidak ditemukan", "code": http.StatusNotFound})
+		c.JSON(http.StatusNotFound, dto.ApiResponse{Success: false, Message: "media tidak ditemukan", Code: http.StatusNotFound})
 		return
 	}
 
@@ -193,7 +193,7 @@ func (h *MediaController) StreamMedia(c *gin.Context) {
 		}
 		if err != nil {
 			if first {
-				c.JSON(http.StatusNotFound, gin.H{"message": "media tidak ditemukan", "code": http.StatusNotFound})
+				c.JSON(http.StatusNotFound, dto.ApiResponse{Success: false, Message: "media tidak ditemukan", Code: http.StatusNotFound})
 			}
 			return
 		}
@@ -224,8 +224,8 @@ func (h *MediaController) DeleteMedia(c *gin.Context) {
 
 	resp, err := h.clients.Image.DeleteFile(ctx, &imagev1.DeleteFileRequest{Id: c.Param("id")})
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"message": err.Error(), "code": http.StatusBadGateway})
+		c.JSON(http.StatusBadGateway, dto.ApiResponse{Success: false, Message: err.Error(), Code: http.StatusBadGateway})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": resp, "code": http.StatusOK})
+	c.JSON(http.StatusOK, dto.ApiResponse{Success: true, Data: resp, Code: http.StatusOK})
 }

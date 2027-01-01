@@ -14,6 +14,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const CtxPayloadKey = "payload_key"
+
 func AuthRequired(clients *grpcclient.Clients, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -48,6 +50,7 @@ func AuthRequired(clients *grpcclient.Clients, cfg *config.Config) gin.HandlerFu
 			FullName: u.FullName,
 			Role:     u.Role,
 		})
+		c.Set(CtxPayloadKey, resp.GetPayloadKey())
 		c.Next()
 	}
 }

@@ -57,11 +57,11 @@ api/app/
 │   ├── grpcclient/                   # gRPC client connections to api/auth & api/image
 │   ├── logger/                       # Zap logger wrapper
 │   ├── middleware/                   # JWT auth guard via gRPC ValidateToken
-│   ├── repository/app_repository.go  # CRUD queries for app schema tables
-│   ├── service/app_service.go        # Business logic for profile, blog & portfolios
+│   ├── repository/*_repository.go  # CRUD queries for app schema tables
+│   ├── service/*_service.go        # Business logic for profile, blog & portfolios
 │   └── handler/
 │       ├── controller/               # Dedicated controller package
-│       │   ├── app_controller.go     # Profile, categories, tags, posts, portfolios
+│       │   ├── *_controller.go     # Profile, categories, tags, posts, portfolios
 │       │   ├── auth_controller.go    # Auth proxy (login, refresh, logout, me)
 │       │   └── media_controller.go   # Media proxy (gRPC streaming upload/download/delete)
 │       └── rest/
